@@ -7,7 +7,19 @@ require_once __DIR__ . '/includes/level_functions.php';
 $conn = getDbConnection();
 
 // Lấy user mẫu (mặc định UserId = 1; có thể đổi qua URL ?user_id=2)
-$userId = isset($_GET['user_id']) ? (int)$_GET['user_id'] : 1;
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+$loggedInUserId = $_SESSION['user_id']
+    ?? $_SESSION['UserId']
+    ?? ($_SESSION['user']['UserId'] ?? null)
+    ?? ($_SESSION['user']['id'] ?? null)
+    ?? 1;
+
+$userId = isset($_GET['user_id']) && (int)$_GET['user_id'] > 0
+    ? (int)$_GET['user_id']
+    : (int)$loggedInUserId;
 
 // Thông tin người dùng hiện tại từ bảng Users và Levels của Trâm
 $stmtUser = $conn->prepare("

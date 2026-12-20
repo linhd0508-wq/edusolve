@@ -6,7 +6,19 @@ require_once __DIR__ . '/config/database.php';
 $conn = getDbConnection();
 
 // Lấy user_id từ URL (mặc định là 1 để test nếu chưa truyền)
-$userId = isset($_GET['user_id']) ? (int)$_GET['user_id'] : 1;
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+$loggedInUserId = $_SESSION['user_id']
+    ?? $_SESSION['UserId']
+    ?? ($_SESSION['user']['UserId'] ?? null)
+    ?? ($_SESSION['user']['id'] ?? null)
+    ?? 1;
+
+$userId = isset($_GET['user_id']) && (int)$_GET['user_id'] > 0
+    ? (int)$_GET['user_id']
+    : (int)$loggedInUserId;
 
 $userInfo = null;
 $history  = [];
