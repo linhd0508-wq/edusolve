@@ -258,6 +258,14 @@ require_once __DIR__ . '/includes/header.php';
                             <?= nl2br(htmlspecialchars($question['Content'])) ?>
                         </div>
 
+                        <?php if (!empty($question['ImagePath']) && preg_match('~\Auploads/questions/[a-f0-9]{32}\.(?:jpg|png|webp)\z~', $question['ImagePath'])): ?>
+                            <div class="mt-3">
+                                <a href="<?= htmlspecialchars($question['ImagePath'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer">
+                                    <img src="<?= htmlspecialchars($question['ImagePath'], ENT_QUOTES, 'UTF-8') ?>" class="img-fluid rounded border" style="max-height: 480px; object-fit: contain;" alt="Hình ảnh bài tập">
+                                </a>
+                            </div>
+                        <?php endif; ?>
+
                     </div>
                 </div>
 

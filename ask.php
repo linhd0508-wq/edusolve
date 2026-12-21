@@ -1,4 +1,3 @@
-
 <?php
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/config/database.php';
@@ -13,6 +12,9 @@ $error = '';
 $title = '';
 $content = '';
 $subjectId = 0;
+$imagePath = null;
+$savedImage = null;
+$inserted = false;
 
 try {
     $pdo = getDbConnection();
@@ -48,29 +50,63 @@ try {
 
         } else {
 
+            $file = $_FILES['image'] ?? null;
+            if ($file && $file['error'] !== UPLOAD_ERR_NO_FILE) {
+                if ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
+                    $error = 'Tải ảnh thất bại. Vui lòng chọn lại ảnh.';
+                } elseif ($file['size'] > 2 * 1024 * 1024 || $file['size'] <= 0) {
+                    $error = 'Ảnh phải có dung lượng tối đa 2 MB.';
+                } else {
+                    $types = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+                    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
+                    $info = @getimagesize($file['tmp_name']);
+                    if (!isset($types[$mime]) || !$info || $info['mime'] !== $mime || $info[0] > 6000 || $info[1] > 6000) {
+                        $error = 'Chỉ nhận ảnh JPG, PNG, WEBP hợp lệ, tối đa 6000 x 6000 pixel.';
+                    } else {
+                        $dir = __DIR__ . '/uploads/questions';
+                        if (!is_dir($dir) && !mkdir($dir, 0755, true) && !is_dir($dir)) {
+                            throw new RuntimeException('Cannot create upload directory');
+                        }
+                        $name = bin2hex(random_bytes(16)) . '.' . $types[$mime];
+                        $destination = $dir . '/' . $name;
+                        if (!move_uploaded_file($file['tmp_name'], $destination)) {
+                            throw new RuntimeException('Cannot save image');
+                        }
+                        $savedImage = $destination;
+                        $imagePath = 'uploads/questions/' . $name;
+                    }
+                }
+            }
+            if ($error === '') {
             $stmt = $pdo->prepare(
                 "INSERT INTO dbo.Questions
-                    (UserId, SubjectId, Title, Content, Status, CreatedAt)
+                    (UserId, SubjectId, Title, Content, ImagePath, Status, CreatedAt)
                  OUTPUT INSERTED.QuestionId
-                 VALUES (?, ?, ?, ?, 'Open', SYSDATETIME())"
+                 VALUES (?, ?, ?, ?, ?, 'Open', SYSDATETIME())"
             );
 
             $stmt->execute([
                 $user['id'],
                 $subjectId,
                 $title,
-                $content
+                $content,
+                $imagePath
             ]);
 
+            $inserted = true;
             $questionId = (int) $stmt->fetchColumn();
 
             header('Location: question_detail.php?id=' . $questionId);
             exit;
+            }
         }
     }
 
 } catch (Throwable $e) {
 
+    if (!$inserted && $savedImage !== null && is_file($savedImage)) {
+        @unlink($savedImage);
+    }
     error_log($e->getMessage());
     $error = 'Không thể xử lý câu hỏi. Vui lòng thử lại.';
 
@@ -101,7 +137,7 @@ require_once __DIR__ . '/includes/header.php';
             <div class="card shadow-sm">
                 <div class="card-body p-4">
 
-                    <form method="POST" action="ask.php">
+                    <form method="POST" action="ask.php" enctype="multipart/form-data">
 
                         <input type="hidden"
                                name="csrf_token"
@@ -168,6 +204,12 @@ require_once __DIR__ . '/includes/header.php';
                                 Hỗ trợ công thức toán học bằng LaTeX.
                             </div>
 
+                        </div>
+
+                        <div class="mb-4">
+                            <label for="image" class="form-label fw-bold">Hình ảnh bài tập (không bắt buộc)</label>
+                            <input id="image" type="file" name="image" class="form-control" accept="image/jpeg,image/png,image/webp">
+                            <div class="form-text">JPG, PNG, WEBP; tối đa 2 MB và 6000 x 6000 pixel.</div>
                         </div>
 
                         <div class="alert alert-info">
