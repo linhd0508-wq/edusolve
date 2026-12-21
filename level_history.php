@@ -2,11 +2,20 @@
 $pageTitle = 'Lịch sử thăng cấp - EduSolve';
 
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/includes/auth.php';
 
 $conn = getDbConnection();
 
-// Lấy user_id từ URL (mặc định là 1 để test nếu chưa truyền)
-$userId = isset($_GET['user_id']) ? (int)$_GET['user_id'] : 1;
+// Lấy user_id từ URL nếu có, không thì lấy từ tài khoản đang đăng nhập
+$currentUser = currentUser();
+if (isset($_GET['user_id']) && (int)$_GET['user_id'] > 0) {
+    $userId = (int)$_GET['user_id'];
+} elseif ($currentUser) {
+    $userId = (int)($currentUser['id'] ?? $currentUser['UserId'] ?? 0);
+} else {
+    header('Location: login.php');
+    exit;
+}
 
 $userInfo = null;
 $history  = [];
@@ -80,6 +89,8 @@ require_once __DIR__ . '/includes/header.php';
                         </div>
                     </div>
                 </div>
+            <?php else: ?>
+                <div class="alert alert-warning">Không tìm thấy thông tin người dùng.</div>
             <?php endif; ?>
 
             <div class="card shadow-sm">

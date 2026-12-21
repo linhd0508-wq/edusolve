@@ -2,19 +2,28 @@
 $pageTitle = 'Cấp độ & Danh hiệu - EduSolve';
 
 require_once __DIR__ . '/config/database.php';
+require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/level_functions.php';
 
 $conn = getDbConnection();
 
-// Lấy user mẫu (mặc định UserId = 1; có thể đổi qua URL ?user_id=2)
-$userId = isset($_GET['user_id']) ? (int)$_GET['user_id'] : 1;
+// Lấy user_id từ URL nếu có, không thì lấy từ tài khoản đang đăng nhập
+$currentUser = currentUser();
+if (isset($_GET['user_id']) && (int)$_GET['user_id'] > 0) {
+    $userId = (int)$_GET['user_id'];
+} elseif ($currentUser) {
+    $userId = (int)($currentUser['id'] ?? $currentUser['UserId'] ?? 0);
+} else {
+    header('Location: login.php');
+    exit;
+}
 
-// Thông tin người dùng hiện tại từ bảng Users và Levels của Trâm
+// Thông tin người dùng hiện tại từ bảng Users và Levels (dùng LEFT JOIN tránh lỗi khi NULL)
 $stmtUser = $conn->prepare("
     SELECT u.UserId, u.FullName, u.SolvedCount, u.CurrentLevelId,
            l.LevelNumber, l.Title AS LevelTitle
     FROM Users u
-    JOIN Levels l ON u.CurrentLevelId = l.LevelId
+    LEFT JOIN Levels l ON u.CurrentLevelId = l.LevelId
     WHERE u.UserId = :uid
 ");
 $stmtUser->execute([':uid' => $userId]);
@@ -27,12 +36,13 @@ if (!$user) {
     exit;
 }
 
-// Danh sách toàn bộ 10 cấp độ từ bảng Levels của Trâm
+// Danh sách toàn bộ 10 cấp độ từ bảng Levels
 $stmtLevels = $conn->query("SELECT * FROM Levels ORDER BY LevelNumber ASC");
 $levels = $stmtLevels->fetchAll(PDO::FETCH_ASSOC);
 
 $totalSolved = (int)$user['SolvedCount'];
-$currentLevelNum = (int)$user['LevelNumber'];
+$currentLevelNum = (int)($user['LevelNumber'] ?? 1);
+$currentLevelTitle = $user['LevelTitle'] ?? 'Tân binh';
 $currentColor = getLevelBadgeColor($currentLevelNum);
 
 // Tính cấp độ tiếp theo
@@ -99,7 +109,7 @@ require_once __DIR__ . '/includes/header.php';
                         <h3 class="fw-bold mb-1"><?= htmlspecialchars($user['FullName']) ?></h3>
                         <div class="d-flex flex-wrap align-items-center gap-2">
                             <span class="badge rounded-pill px-3 py-2" style="background-color: <?= $currentColor ?>;">
-                                Cấp <?= $currentLevelNum ?>: <?= htmlspecialchars($user['LevelTitle']) ?>
+                                Cấp <?= $currentLevelNum ?>: <?= htmlspecialchars($currentLevelTitle) ?>
                             </span>
                             <span class="text-secondary fw-semibold">
                                 <i class="bi bi-check-circle-fill text-success me-1"></i><?= $totalSolved ?> bài giải thành công
@@ -109,14 +119,19 @@ require_once __DIR__ . '/includes/header.php';
                     <div class="text-md-end">
                         <?php if ($nextLevel): ?>
                             <div class="small text-muted">Cấp tiếp theo: <strong><?= htmlspecialchars($nextLevel['Title']) ?></strong></div>
-                            <div class="fs-5 fw-bold text-primary">
+                            <div class="fs-5 fw-bold text-primary mb-2">
                                 Còn <?= (int)$nextLevel['RequiredSolvedCount'] - $totalSolved ?> bài nữa
                             </div>
                         <?php else: ?>
-                            <span class="badge bg-warning text-dark fs-6 px-3 py-2">
-                                <i class="bi bi-trophy-fill me-1"></i>Đã đạt cấp cao nhất!
-                            </span>
+                            <div class="mb-2">
+                                <span class="badge bg-warning text-dark fs-6 px-3 py-2">
+                                    <i class="bi bi-trophy-fill me-1"></i>Đã đạt cấp cao nhất!
+                                </span>
+                            </div>
                         <?php endif; ?>
+                        <a href="level_history.php?user_id=<?= $userId ?>" class="btn btn-outline-primary btn-sm">
+                            <i class="bi bi-clock-history me-1"></i>Xem lịch sử thăng cấp
+                        </a>
                     </div>
                 </div>
             </div>
