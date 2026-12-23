@@ -265,6 +265,12 @@ require_once __DIR__ . '/includes/header.php';
                                 </a>
                             </div>
                         <?php endif; ?>
+                        <?php if (isLoggedIn()): ?>
+                            <div class="mt-3">
+                                <button type="button" id="aiHint" class="btn btn-outline-primary"><i class="bi bi-stars"></i> Gợi ý hướng giải (AI)</button>
+                                <div id="aiHintResult" class="alert alert-info mt-3" role="status" hidden style="white-space: pre-wrap"></div>
+                            </div>
+                        <?php endif; ?>
 
                     </div>
                 </div>
@@ -392,6 +398,8 @@ require_once __DIR__ . '/includes/header.php';
                                     Gửi câu trả lời
 
                                 </button>
+                                <button type="button" id="aiEvaluate" class="btn btn-outline-primary"><i class="bi bi-stars"></i> Đánh giá lời giải (AI)</button>
+                                <div id="aiEvaluateResult" class="alert alert-info mt-3" role="status" hidden style="white-space: pre-wrap"></div>
 
                             </form>
 
@@ -418,5 +426,49 @@ require_once __DIR__ . '/includes/header.php';
         </section>
     </div>
 </main>
+
+<?php if ($question && isLoggedIn()): ?>
+<script>
+(() => {
+    const subject = <?= json_encode($question['SubjectName'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
+    const question = <?= json_encode($question['Title'] . "\n" . $question['Content'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) ?>;
+    const hint = document.getElementById('aiHint');
+    const evaluate = document.getElementById('aiEvaluate');
+    async function assist(action, output) {
+        const solution = document.querySelector('textarea[name="answer"]')?.value.trim() || '';
+        output.hidden = false;
+        if (action === 'evaluate' && !solution) {
+            output.textContent = 'Vui lòng nhập lời giải trước khi đánh giá.';
+            return;
+        }
+        const buttons = [hint, evaluate].filter(Boolean);
+        buttons.forEach(b => b.disabled = true);
+        output.className = 'alert alert-info mt-3';
+        output.textContent = 'AI đang xử lý, vui lòng chờ...';
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 60000);
+        try {
+            const response = await fetch('api/ai_assist.php', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({action, subject, question_content: question, user_solution: action === 'evaluate' ? solution : ''}),
+                signal: controller.signal
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) throw new Error('AI chưa thể phản hồi. Vui lòng thử lại sau.');
+            output.textContent = typeof data.result === 'string' ? data.result : JSON.stringify(data.result, null, 2);
+            if (window.MathJax?.typesetPromise) window.MathJax.typesetPromise([output]).catch(() => {});
+        } catch (error) {
+            output.className = 'alert alert-warning mt-3';
+            output.textContent = 'Không thể nhận kết quả AI. Bạn vẫn có thể gửi lời giải bình thường.';
+        } finally {
+            clearTimeout(timer);
+            buttons.forEach(b => b.disabled = false);
+        }
+    }
+    hint?.addEventListener('click', () => assist('hint', document.getElementById('aiHintResult')));
+    evaluate?.addEventListener('click', () => assist('evaluate', document.getElementById('aiEvaluateResult')));
+})();
+</script>
+<?php endif; ?>
 
 <?php require __DIR__ . '/includes/footer.php'; ?>
